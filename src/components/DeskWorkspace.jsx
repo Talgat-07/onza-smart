@@ -5,8 +5,7 @@ import { useGetDeskRequestsQuery, useGetIssueOrdersQuery, useScanClientQrMutatio
 const { Paragraph, Text, Title } = Typography;
 
 function DeskWorkspace({ user }) {
-  const [qrTokenInput, setQrTokenInput] = useState(
-  );
+  const [qrTokenInput, setQrTokenInput] = useState("");
   const [scanQr, { isLoading: isScanning }] = useScanClientQrMutation();
   const [issueMessage, setIssueMessage] = useState("");
   const [issueStatus, setIssueStatus] = useState(""); // success | error
@@ -19,7 +18,10 @@ function DeskWorkspace({ user }) {
     isLoading: isIssuing,
     error: issueOrdersError,
     refetch
-  } = useGetIssueOrdersQuery(qrTokenInput);
+  } = useGetIssueOrdersQuery(qrTokenInput, {
+    skip: !qrTokenInput,
+    pollingInterval: 5000,
+  });
 
   const handleIssueByEnter = async () => {
     if (!qrTokenInput.trim()) {
@@ -59,7 +61,7 @@ function DeskWorkspace({ user }) {
 
   useEffect(() => {
     if (deskRequestsData?.success) {
-      setQrTokenInput(deskRequestsData.result?.qr_token);
+      setQrTokenInput(deskRequestsData.result?.qr_token ?? "");
       setIssueMessage(null)
     }
   }, [deskRequestsData]);
@@ -75,15 +77,29 @@ function DeskWorkspace({ user }) {
           <Alert type="info" showIcon message="Новых заявок пока нет." />
         ) : (
           <List
-            loading={isLoading}
+            loading={isLoading || isIssuing}
             dataSource={issueOrdersData?.orders}
             renderItem={(item) => (
               <List.Item>
                 <Space direction="vertical" size={2}>
-                  <Text strong>
-                    {item.tracking_number}
-                  </Text>
+                  <Text strong>{item.tracking_number}</Text>
                   <Text type="secondary">Дата создания: {item.created_date}</Text>
+                  <Tag
+                    color={
+                      item.is_paid === true
+                        ? "green"
+                        : item.is_paid === false
+                          ? "red"
+                          : "default"
+                    }
+                  >
+                    {item.payment_status_text ||
+                      (item.is_paid === true
+                        ? "Оплачен"
+                        : item.is_paid === false
+                          ? "Не оплачен"
+                          : "Статус оплаты неизвестен")}
+                  </Tag>
                 </Space>
               </List.Item>
             )}

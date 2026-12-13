@@ -78,6 +78,13 @@ export const ordersApi = createApi({
       }),
       providesTags: ["DeskRequests"],
     }),
+    requestUnpaidPayment: builder.mutation({
+      query: ({ token, provider }) => ({
+        url: "/payment/unpaid",
+        method: "POST",
+        body: { token, provider },
+      }),
+    }),
   }),
 });
 
@@ -89,5 +96,6 @@ export const {
   useIssueOrderMutation,
   useGetActivePickupSessionQuery,
   useLazyGetIssueOrdersQuery,
-  useGetIssueOrdersQuery
+  useGetIssueOrdersQuery,
+  useRequestUnpaidPaymentMutation,
 } = ordersApi;

@@ -5,11 +5,13 @@ import {
   Space,
   Typography,
 } from "antd";
+import { useEffect, useState } from "react";
 import "./App.css";
 import { useDispatch, useSelector } from "react-redux";
 import ClientWorkspace from "./components/ClientWorkspace";
 import DeskWorkspace from "./components/DeskWorkspace";
 import LoginForm from "./components/LoginForm";
+import PaymentWorkspace from "./components/PaymentWorkspace";
 import { logout } from "./store/slices/authSlice";
 
 const { Header, Content } = Layout;
@@ -20,10 +22,25 @@ function App() {
   const user = useSelector((state) => state.auth.user);
   const isAuthenticated = useSelector((state) => Boolean(state.auth.token));
   const isDesk = user?.role === "desk";
+  const [pathname, setPathname] = useState(window.location.pathname);
+  const [paymentData, setPaymentData] = useState(null);
+  const [paymentToken, setPaymentToken] = useState(null);
+
+  useEffect(() => {
+    const handlePopState = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const navigate = (path, state = {}) => {
+    window.history.pushState(state, "", path);
+    setPathname(window.location.pathname);
+  };
 
   const onLogout = () => {
     dispatch(logout());
   };
+  const paymentRoute = !isDesk && pathname.match(/^\/payment\/([^/]+)\/?$/);
 
   return (
     <ConfigProvider
@@ -54,7 +71,32 @@ function App() {
           ) : null}
 
           <Content className={`app-content ${isDesk ? "" : "client-content"}`}>
-            {isDesk ? <DeskWorkspace user={user} /> : <ClientWorkspace user={user} />}
+            {isDesk ? (
+              <DeskWorkspace user={user} />
+            ) : paymentRoute ? (
+              <PaymentWorkspace
+                paymentGuid={paymentRoute[1]}
+                paymentData={
+                  window.history.state?.paymentData ?? paymentData
+                }
+                qrToken={window.history.state?.qrToken ?? paymentToken}
+                onBack={() => navigate("/")}
+              />
+            ) : (
+              <ClientWorkspace
+                user={user}
+                onPaymentGenerated={(data, token) => {
+                  setPaymentData(data);
+                  setPaymentToken(token);
+                }}
+                onPayOrder={(guid, data, token) => {
+                  navigate(`/payment/${encodeURIComponent(guid)}`, {
+                    paymentData: data ?? paymentData,
+                    qrToken: token ?? paymentToken,
+                  });
+                }}
+              />
+            )}
           </Content>
         </Layout>
       ) : (
