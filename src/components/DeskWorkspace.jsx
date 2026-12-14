@@ -1,12 +1,29 @@
-import { Alert, Button, Card, Input, List, Space, Tag, Typography } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Input,
+  List,
+  Popconfirm,
+  Space,
+  Tag,
+  Typography,
+} from "antd";
 import { useEffect, useState } from "react";
-import { useGetDeskRequestsQuery, useGetIssueOrdersQuery, useScanClientQrMutation } from "../store/api/ordersApi";
+import {
+  useGetDeskRequestsQuery,
+  useGetIssueOrdersQuery,
+  useResetSmartSessionMutation,
+  useScanClientQrMutation,
+} from "../store/api/ordersApi";
 
 const { Paragraph, Text, Title } = Typography;
 
 function DeskWorkspace({ user }) {
   const [qrTokenInput, setQrTokenInput] = useState("");
   const [scanQr, { isLoading: isScanning }] = useScanClientQrMutation();
+  const [resetSmartSession, { isLoading: isResetting }] =
+    useResetSmartSessionMutation();
   const [issueMessage, setIssueMessage] = useState("");
   const [issueStatus, setIssueStatus] = useState(""); // success | error
   const { data: deskRequestsData, isLoading } = useGetDeskRequestsQuery(
@@ -14,7 +31,7 @@ function DeskWorkspace({ user }) {
     { pollingInterval: 5000 },
   );
   const {
-    data: issueOrdersData,
+    currentData: issueOrdersData,
     isLoading: isIssuing,
     error: issueOrdersError,
     refetch
@@ -59,6 +76,20 @@ function DeskWorkspace({ user }) {
     }
   };
 
+  const handleResetSession = async () => {
+    try {
+      await resetSmartSession().unwrap();
+      setQrTokenInput("");
+      setIssueStatus("");
+      setIssueMessage("");
+    } catch (error) {
+      setIssueStatus("error");
+      setIssueMessage(
+        error?.data?.message || "Не удалось сбросить сессию.",
+      );
+    }
+  };
+
   useEffect(() => {
     if (deskRequestsData?.success) {
       setQrTokenInput(deskRequestsData.result?.qr_token ?? "");
@@ -78,7 +109,7 @@ function DeskWorkspace({ user }) {
         ) : (
           <List
             loading={isLoading || isIssuing}
-            dataSource={issueOrdersData?.orders}
+            dataSource={issueOrdersData?.orders ?? []}
             renderItem={(item) => (
               <List.Item>
                 <Space direction="vertical" size={2}>
@@ -106,9 +137,25 @@ function DeskWorkspace({ user }) {
           />
         )}
       </Card>
-      <Button onClick={() => {
-        handleScan();
-      }}>Выдать</Button>
+      <Space>
+        <Button
+          loading={isScanning}
+          onClick={handleScan}
+        >
+          Выдать
+        </Button>
+        <Popconfirm
+          title="Сбросить текущую сессию?"
+          description="Текущая сессия Smart Pickup будет сброшена."
+          okText="Сбросить"
+          cancelText="Отмена"
+          onConfirm={handleResetSession}
+        >
+          <Button danger loading={isResetting}>
+            Сбросить сессию
+          </Button>
+        </Popconfirm>
+      </Space>
       {issueMessage && (
         <Alert
           showIcon

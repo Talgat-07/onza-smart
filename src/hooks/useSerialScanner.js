@@ -4,7 +4,7 @@ import { message } from "antd";
 const DEFAULT_BAUD_RATE = 9600;
 const MAX_CODES = 150;
 const MAX_RAW_LOG_SIZE = 8000;
-const EMPTY_CODE_VALUE = "26ef75330706c45a44ad9829facc2590a7367e1984b8baf058faeeb981db5c46";
+const EMPTY_CODE_VALUE = "268b5dbffd8addaa647ccef6d6473a9f3a7a214879210d3a65e58d74dfdcb55d";
 
 function formatError(error) {
   return error instanceof Error ? error.message : "Неизвестная ошибка";

@@ -85,6 +85,13 @@ export const ordersApi = createApi({
         body: { token, provider },
       }),
     }),
+    resetSmartSession: builder.mutation({
+      query: () => ({
+        url: "/smart/reset-session",
+        method: "POST",
+      }),
+      invalidatesTags: ["DeskRequests"],
+    }),
   }),
 });
 
@@ -98,4 +105,5 @@ export const {
   useLazyGetIssueOrdersQuery,
   useGetIssueOrdersQuery,
   useRequestUnpaidPaymentMutation,
+  useResetSmartSessionMutation,
 } = ordersApi;

@@ -5,7 +5,7 @@ import {
   Space,
   Typography,
 } from "antd";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 import { useDispatch, useSelector } from "react-redux";
 import ClientWorkspace from "./components/ClientWorkspace";
@@ -36,6 +36,18 @@ function App() {
     window.history.pushState(state, "", path);
     setPathname(window.location.pathname);
   };
+
+  const resetClientView = useCallback(() => {
+    setPaymentData(null);
+    setPaymentToken(null);
+    window.history.pushState({}, "", "/");
+    setPathname("/");
+  }, []);
+
+  const handlePaymentGenerated = useCallback((data, token) => {
+    setPaymentData(data);
+    setPaymentToken(token);
+  }, []);
 
   const onLogout = () => {
     dispatch(logout());
@@ -81,14 +93,12 @@ function App() {
                 }
                 qrToken={window.history.state?.qrToken ?? paymentToken}
                 onBack={() => navigate("/")}
+                onSessionReset={resetClientView}
               />
             ) : (
               <ClientWorkspace
                 user={user}
-                onPaymentGenerated={(data, token) => {
-                  setPaymentData(data);
-                  setPaymentToken(token);
-                }}
+                onPaymentGenerated={handlePaymentGenerated}
                 onPayOrder={(guid, data, token) => {
                   navigate(`/payment/${encodeURIComponent(guid)}`, {
                     paymentData: data ?? paymentData,

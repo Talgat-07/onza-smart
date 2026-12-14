@@ -1,9 +1,17 @@
 import { Alert, Button, Card, QRCode, Space, Typography } from "antd";
+import { useEffect } from "react";
 import { useGetIssueOrdersQuery } from "../store/api/ordersApi";
+import { isResetSessionResponse } from "../utils/sessionUtils";
 
 const { Text, Title } = Typography;
 
-function PaymentWorkspace({ paymentGuid, paymentData, qrToken, onBack }) {
+function PaymentWorkspace({
+  paymentGuid,
+  paymentData,
+  qrToken,
+  onBack,
+  onSessionReset,
+}) {
   const {
     data: currentOrdersData,
     isLoading,
@@ -20,6 +28,11 @@ function PaymentWorkspace({ paymentGuid, paymentData, qrToken, onBack }) {
   const qrLink = paymentData?.qr?.data?.qrLink;
   const amount = paymentData?.summa ?? paymentData?.qr?.data?.amount;
   const currency = paymentData?.qr?.data?.currency;
+  const sessionWasReset = isResetSessionResponse(currentOrdersData);
+
+  useEffect(() => {
+    if (sessionWasReset) onSessionReset();
+  }, [sessionWasReset, onSessionReset]);
 
   return (
     <Card

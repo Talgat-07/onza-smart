@@ -1,5 +1,5 @@
 import { Alert, Card, List, Space, Tag, Typography } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useCreatePickupRequestMutation,
   useLazyGetIssueOrdersQuery,
@@ -8,6 +8,7 @@ import {
 import ScannerControlCard from "../components/ScannerControlCard";
 import { useSerialScanner } from "./../hooks/useSerialScanner";
 import LatestCodeCard from "../components/LatestCodeCard";
+import { isResetSessionResponse } from "../utils/sessionUtils";
 
 import voice_1_1 from "../assets/voice/voice_1_1.mp3";
 import voice_2_1 from "../assets/voice/voice_2_1.mp3";
@@ -37,8 +38,6 @@ function ClientWorkspace({ onPayOrder, onPaymentGenerated }) {
   const [sendRequest, { isLoading: isSending }] =
     useCreatePickupRequestMutation();
   const [requestUnpaidPayment] = useRequestUnpaidPaymentMutation();
-
-  const intervalRef = useRef(null);
 
   const audioQueue = useRef([]);
   const isPlaying = useRef(false);
@@ -74,9 +73,7 @@ function ClientWorkspace({ onPayOrder, onPaymentGenerated }) {
   };
 
   const issueOrders = issueOrdersData?.orders ?? [];
-  const visibleOrders = issueOrders.filter(
-    (order) => Number(order?.status) === 29 || order?.is_paid === false,
-  );
+  const visibleOrders = issueOrders;
 
   // -------------------------------
   // 🔒 Защита от дублей
@@ -88,6 +85,14 @@ function ClientWorkspace({ onPayOrder, onPaymentGenerated }) {
   // ⏱ Debounce
   // -------------------------------
   const debounceTimerRef = useRef(null);
+
+  const resetClientState = useCallback(() => {
+    lastProcessedCodeRef.current = "";
+    setRequestMessage("");
+    setPaymentError("");
+    onPaymentGenerated(null, null);
+    clearLog();
+  }, [clearLog, onPaymentGenerated]);
 
   useEffect(() => {
     if (!lastCode) return;
@@ -104,11 +109,23 @@ function ClientWorkspace({ onPayOrder, onPaymentGenerated }) {
 
     return () => {
       clearTimeout(debounceTimerRef.current);
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-      }
     };
   }, [lastCode]);
+
+  useEffect(() => {
+    if (!lastCode) return;
+
+    const pollTimer = setInterval(async () => {
+      if (isProcessingRef.current) return;
+
+      const response = await getIssueOrders(lastCode);
+      if (isResetSessionResponse(response.data)) {
+        resetClientState();
+      }
+    }, 5000);
+
+    return () => clearInterval(pollTimer);
+  }, [lastCode, getIssueOrders, resetClientState]);
 
   const processCode = async (code) => {
     if (isProcessingRef.current) return;
@@ -125,6 +142,10 @@ function ClientWorkspace({ onPayOrder, onPaymentGenerated }) {
       setRequestMessage(res.message);
 
       const result = await getIssueOrders(code).unwrap();
+      if (isResetSessionResponse(result)) {
+        resetClientState();
+        return;
+      }
 
       const orders = result?.orders ?? [];
       const ready = orders.filter((o) => Number(o?.status) === 29);
@@ -155,9 +176,6 @@ function ClientWorkspace({ onPayOrder, onPaymentGenerated }) {
 
       playSound(ready.length > 0 ? voice_2_1 : voice_3_1);
 
-      setTimeout(() => {
-        getIssueOrders(code);
-      }, 5000);
     } catch (e) {
       setRequestMessage(e?.data?.message || "Ошибка обработки запроса");
       playSound(voice_3_1);
@@ -165,16 +183,6 @@ function ClientWorkspace({ onPayOrder, onPaymentGenerated }) {
       isProcessingRef.current = false;
     }
   };
-
-  if (intervalRef.current) {
-    clearInterval(intervalRef.current);
-  }
-
-  intervalRef.current = setInterval(() => {
-    if (!isProcessingRef.current) {
-      getIssueOrders(lastCode);
-    }
-  }, 120000);
 
   return (
     <div style={{ maxWidth: "768px", margin: "0 auto", padding: "24px 16px" }}>
