@@ -29,10 +29,11 @@ function PaymentWorkspace({
   const amount = paymentData?.summa ?? paymentData?.qr?.data?.amount;
   const currency = paymentData?.qr?.data?.currency;
   const sessionWasReset = isResetSessionResponse(currentOrdersData);
+  console.log(currentOrdersData);
 
   useEffect(() => {
-    if (sessionWasReset) onSessionReset();
-  }, [sessionWasReset, onSessionReset]);
+    if (allPaid || sessionWasReset) onSessionReset();
+  }, [allPaid, sessionWasReset, onSessionReset]);
 
   return (
     <Card

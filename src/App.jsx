@@ -85,27 +85,32 @@ function App() {
           <Content className={`app-content ${isDesk ? "" : "client-content"}`}>
             {isDesk ? (
               <DeskWorkspace user={user} />
-            ) : paymentRoute ? (
-              <PaymentWorkspace
-                paymentGuid={paymentRoute[1]}
-                paymentData={
-                  window.history.state?.paymentData ?? paymentData
-                }
-                qrToken={window.history.state?.qrToken ?? paymentToken}
-                onBack={() => navigate("/")}
-                onSessionReset={resetClientView}
-              />
             ) : (
-              <ClientWorkspace
-                user={user}
-                onPaymentGenerated={handlePaymentGenerated}
-                onPayOrder={(guid, data, token) => {
-                  navigate(`/payment/${encodeURIComponent(guid)}`, {
-                    paymentData: data ?? paymentData,
-                    qrToken: token ?? paymentToken,
-                  });
-                }}
-              />
+              <>
+                <div hidden={Boolean(paymentRoute)}>
+                  <ClientWorkspace
+                    user={user}
+                    onPaymentGenerated={handlePaymentGenerated}
+                    onPayOrder={(guid, data, token) => {
+                      navigate(`/payment/${encodeURIComponent(guid)}`, {
+                        paymentData: data ?? paymentData,
+                        qrToken: token ?? paymentToken,
+                      });
+                    }}
+                  />
+                </div>
+                {paymentRoute && (
+                  <PaymentWorkspace
+                    paymentGuid={paymentRoute[1]}
+                    paymentData={
+                      window.history.state?.paymentData ?? paymentData
+                    }
+                    qrToken={window.history.state?.qrToken ?? paymentToken}
+                    onBack={() => navigate("/")}
+                    onSessionReset={resetClientView}
+                  />
+                )}
+              </>
             )}
           </Content>
         </Layout>
