@@ -4,13 +4,7 @@ import { message } from "antd";
 const DEFAULT_BAUD_RATE = 9600;
 const MAX_CODES = 150;
 const MAX_RAW_LOG_SIZE = 8000;
-
-// Используется только как начальное значение.
-// Реальный token берём непосредственно из scanHistory.
-const EMPTY_CODE_VALUE =
-  "c71a97cb90336656adabf25fb9c1d6ee5796b733838643270caf6575b74b674b";
-
-const IDLE_FLUSH_DELAY = 120;
+const EMPTY_CODE_VALUE = "268b5dbffd8addaa647ccef6d6473a9f3a7a214879210d3a65e58d74dfdcb55d";
 
 function formatError(error) {
   if (error instanceof Error) {

@@ -1,12 +1,14 @@
-import { Alert, Button, Card, List, Space, Tag, Typography } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { Alert, Card, List, Space, Tag, Typography } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useCreatePickupRequestMutation,
   useLazyGetIssueOrdersQuery,
+  useRequestUnpaidPaymentMutation,
 } from "../store/api/ordersApi";
 import ScannerControlCard from "../components/ScannerControlCard";
 import { useSerialScanner } from "./../hooks/useSerialScanner";
 import LatestCodeCard from "../components/LatestCodeCard";
+import { isResetSessionResponse } from "../utils/sessionUtils";
 
 import voice_1_1 from "../assets/voice/voice_1_1.mp3";
 import voice_2_1 from "../assets/voice/voice_2_1.mp3";
@@ -15,7 +17,7 @@ import { ScanOutlined, InboxOutlined } from "@ant-design/icons";
 
 const { Paragraph, Text, Title } = Typography;
 
-function ClientWorkspace() {
+function ClientWorkspace({ onPayOrder, onPaymentGenerated }) {
   const {
     baudRate,
     isConnected,
@@ -28,14 +30,14 @@ function ClientWorkspace() {
   } = useSerialScanner();
 
   const [requestMessage, setRequestMessage] = useState("");
+  const [paymentError, setPaymentError] = useState("");
 
   const [getIssueOrders, { data: issueOrdersData, isLoading, error }] =
     useLazyGetIssueOrdersQuery();
 
   const [sendRequest, { isLoading: isSending }] =
     useCreatePickupRequestMutation();
-
-  const intervalRef = useRef(null);
+  const [requestUnpaidPayment] = useRequestUnpaidPaymentMutation();
 
   const audioQueue = useRef([]);
   const isPlaying = useRef(false);
@@ -71,7 +73,7 @@ function ClientWorkspace() {
   };
 
   const issueOrders = issueOrdersData?.orders ?? [];
-  const pickupReadyOrders = issueOrders.filter((o) => Number(o?.status) === 29);
+  const visibleOrders = issueOrders;
 
   // -------------------------------
   // 🔒 Защита от дублей
@@ -83,6 +85,14 @@ function ClientWorkspace() {
   // ⏱ Debounce
   // -------------------------------
   const debounceTimerRef = useRef(null);
+
+  const resetClientState = useCallback(() => {
+    lastProcessedCodeRef.current = "";
+    setRequestMessage("");
+    setPaymentError("");
+    onPaymentGenerated(null, null);
+    clearLog();
+  }, [clearLog, onPaymentGenerated]);
 
   useEffect(() => {
     if (!lastCode) return;
@@ -99,11 +109,23 @@ function ClientWorkspace() {
 
     return () => {
       clearTimeout(debounceTimerRef.current);
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-      }
     };
   }, [lastCode]);
+
+  useEffect(() => {
+    if (!lastCode) return;
+
+    const pollTimer = setInterval(async () => {
+      if (isProcessingRef.current) return;
+
+      const response = await getIssueOrders(lastCode);
+      if (isResetSessionResponse(response.data)) {
+        resetClientState();
+      }
+    }, 5000);
+
+    return () => clearInterval(pollTimer);
+  }, [lastCode, getIssueOrders, resetClientState]);
 
   const processCode = async (code) => {
     if (isProcessingRef.current) return;
@@ -112,21 +134,48 @@ function ClientWorkspace() {
     isProcessingRef.current = true;
     lastProcessedCodeRef.current = code;
     setRequestMessage("");
+    setPaymentError("");
+    onPaymentGenerated(null, null);
 
     try {
       const res = await sendRequest(code).unwrap();
       setRequestMessage(res.message);
 
       const result = await getIssueOrders(code).unwrap();
+      if (isResetSessionResponse(result)) {
+        resetClientState();
+        return;
+      }
 
       const orders = result?.orders ?? [];
       const ready = orders.filter((o) => Number(o?.status) === 29);
+      const hasUnpaidOrders = orders.some((order) => order?.is_paid === false);
+
+      if (hasUnpaidOrders) {
+        try {
+          const payment = await requestUnpaidPayment({
+            token: code,
+            provider: "qr",
+          }).unwrap();
+          if (!payment?.payment_guid) {
+            throw new Error("Ответ API оплаты не содержит ID платежа.");
+          }
+          if (!payment?.qr?.data?.qr_base64 && !payment?.qr?.data?.qrLink) {
+            throw new Error("Ответ API оплаты не содержит QR-код.");
+          }
+          onPaymentGenerated(payment, code);
+          onPayOrder(payment.payment_guid, payment, code);
+        } catch (error) {
+          setPaymentError(
+            error?.data?.message ||
+              error?.message ||
+              "Не удалось получить данные для оплаты.",
+          );
+        }
+      }
 
       playSound(ready.length > 0 ? voice_2_1 : voice_3_1);
 
-      setTimeout(() => {
-        getIssueOrders(code);
-      }, 5000);
     } catch (e) {
       setRequestMessage(e?.data?.message || "Ошибка обработки запроса");
       playSound(voice_3_1);
@@ -134,16 +183,6 @@ function ClientWorkspace() {
       isProcessingRef.current = false;
     }
   };
-
-  if (intervalRef.current) {
-    clearInterval(intervalRef.current);
-  }
-
-  intervalRef.current = setInterval(() => {
-    if (!isProcessingRef.current) {
-      getIssueOrders(lastCode);
-    }
-  }, 120000);
 
   return (
     <div style={{ maxWidth: "768px", margin: "0 auto", padding: "24px 16px" }}>
@@ -232,6 +271,15 @@ function ClientWorkspace() {
           />
         )}
 
+        {paymentError && (
+          <Alert
+            showIcon
+            type="error"
+            message={paymentError}
+            style={{ borderRadius: "16px" }}
+          />
+        )}
+
         <Card
           style={{
             borderRadius: "24px",
@@ -271,7 +319,7 @@ function ClientWorkspace() {
             />
           )}
 
-          {!error && !pickupReadyOrders.length && !isLoading && (
+          {!error && !visibleOrders.length && !isLoading && (
             <div
               style={{
                 textAlign: "center",
@@ -288,7 +336,7 @@ function ClientWorkspace() {
 
           <List
             loading={isLoading}
-            dataSource={pickupReadyOrders}
+            dataSource={visibleOrders}
             locale={{ emptyText: <div /> }}
             renderItem={(order) => (
               <List.Item
@@ -324,17 +372,17 @@ function ClientWorkspace() {
                       >
                         {order.tracking_number}
                       </Text>
-                      <Text
+                      {/* <Text
                         type="secondary"
                         style={{ fontSize: "14px", fontFamily: "monospace" }}
                       >
                         ID: {order.guid}
-                      </Text>
+                      </Text> */}
                     </Space>
 
                     <div style={{ textAlign: "right" }}>
                       <Tag
-                        color="success"
+                        color={Number(order.status) === 29 ? "success" : "default"}
                         style={{
                           padding: "6px 14px",
                           borderRadius: "20px",
@@ -343,10 +391,37 @@ function ClientWorkspace() {
                           margin: "0 0 8px 0",
                           border: "none",
                           background: "#e6f4ea",
-                          color: "#1e8e3e",
+                          color:
+                            Number(order.status) === 29 ? "#1e8e3e" : undefined,
                         }}
                       >
-                        Готов к выдаче
+                        {Number(order.status) === 29
+                          ? "Готов к выдаче"
+                          : "Ожидает подготовки"}
+                      </Tag>
+                      <br />
+                      <Tag
+                        color={
+                          order.is_paid === true
+                            ? "green"
+                            : order.is_paid === false
+                              ? "red"
+                              : "default"
+                        }
+                        style={{
+                          padding: "4px 12px",
+                          borderRadius: "20px",
+                          fontSize: "13px",
+                          fontWeight: 600,
+                          margin: "0 0 8px 0",
+                        }}
+                      >
+                        {order.payment_status_text ||
+                          (order.is_paid === true
+                            ? "Оплачен"
+                            : order.is_paid === false
+                              ? "Не оплачен"
+                              : "Статус оплаты неизвестен")}
                       </Tag>
                       <br />
                       <Text type="secondary" style={{ fontSize: "13px" }}>
