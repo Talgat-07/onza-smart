@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 import { useDispatch, useSelector } from "react-redux";
 import DeskWorkspace from "./components/DeskWorkspace";
+import ClientWorkspace from "./components/ClientWorkspace";
 import LoginForm from "./components/LoginForm";
 import PaymentWorkspace from "./components/PaymentWorkspace";
 import { logout } from "./store/slices/authSlice";

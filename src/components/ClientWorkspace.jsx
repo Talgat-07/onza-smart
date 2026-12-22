@@ -168,8 +168,8 @@ function ClientWorkspace({ onPayOrder, onPaymentGenerated }) {
         } catch (error) {
           setPaymentError(
             error?.data?.message ||
-              error?.message ||
-              "Не удалось получить данные для оплаты.",
+            error?.message ||
+            "Не удалось получить данные для оплаты.",
           );
         }
       }
