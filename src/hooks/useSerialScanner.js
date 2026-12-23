@@ -4,7 +4,7 @@ import { message } from "antd";
 const DEFAULT_BAUD_RATE = 9600;
 const MAX_CODES = 150;
 const MAX_RAW_LOG_SIZE = 8000;
-const EMPTY_CODE_VALUE = "5a4251f1c0708b9c5106833890a703ab3c9189d3bcc5bdf5a794b91e323902d2";
+const EMPTY_CODE_VALUE = "5ba54a48a73e8e66d3167342b09a0e196cf6abb79dd71fba67fe9e9f462bdfc7";
 
 function formatError(error) {
   if (error instanceof Error) {

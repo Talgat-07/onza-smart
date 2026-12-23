@@ -21,6 +21,8 @@ function App() {
   const dispatch = useDispatch();
   const user = useSelector((state) => state.auth.user);
   const isAuthenticated = useSelector((state) => Boolean(state.auth.token));
+  console.log(user);
+  
   const isDesk = user?.role === "desk";
   const [pathname, setPathname] = useState(window.location.pathname);
   const [paymentData, setPaymentData] = useState(null);
@@ -53,7 +55,8 @@ function App() {
     dispatch(logout());
   };
   const paymentRoute = !isDesk && pathname.match(/^\/payment\/([^/]+)\/?$/);
-
+  console.log(isDesk);
+  
   return (
     <ConfigProvider
       theme={{

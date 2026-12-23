@@ -35,7 +35,7 @@ export const ordersApi = createApi({
       invalidatesTags: ["DeskRequests"],
     }),
     getDeskRequests: builder.query({
-      query: ({ deskId }) => ({
+      query: () => ({
         url: "/smart/desk-requests",
         method: "GET",
       }),
