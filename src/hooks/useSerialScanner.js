@@ -4,7 +4,7 @@ import { message } from "antd";
 const DEFAULT_BAUD_RATE = 9600;
 const MAX_CODES = 150;
 const MAX_RAW_LOG_SIZE = 8000;
-const EMPTY_CODE_VALUE = "5ba54a48a73e8e66d3167342b09a0e196cf6abb79dd71fba67fe9e9f462bdfc7";
+const EMPTY_CODE_VALUE = "44325618e4d2ca6202abdaab73980fd139d61324c0908673f08cd28628aeb01c";
 
 function formatError(error) {
   if (error instanceof Error) {
@@ -513,6 +513,7 @@ export function useSerialScanner() {
     isConnecting,
 
     lastCode,
+    setLastCode,
     scanHistory,
 
     rawLog,

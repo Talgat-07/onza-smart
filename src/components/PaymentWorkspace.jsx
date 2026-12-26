@@ -1,9 +1,12 @@
 import { Alert, Button, Card, QRCode, Space, Typography } from "antd";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useGetIssueOrdersQuery } from "../store/api/ordersApi";
 import { isResetSessionResponse } from "../utils/sessionUtils";
+import { playSound, stopSounds } from "../utils/audioPlayer";
+import paymentQrVoice from "../assets/voice/У вас есть неоплачен.mp3";
 
 const { Text, Title } = Typography;
+const fullWidth = { width: "100%", textAlign: "left" };
 
 function PaymentWorkspace({
   paymentGuid,
@@ -29,11 +32,24 @@ function PaymentWorkspace({
   const amount = paymentData?.summa ?? paymentData?.qr?.data?.amount;
   const currency = paymentData?.qr?.data?.currency;
   const sessionWasReset = isResetSessionResponse(currentOrdersData);
-  console.log(currentOrdersData);
+  const playedQrAudioRef = useRef("");
 
   useEffect(() => {
     if (allPaid || sessionWasReset) onSessionReset();
   }, [allPaid, sessionWasReset, onSessionReset]);
+
+  useEffect(() => {
+    const hasQrCode = Boolean(qrImage || qrLink);
+    if (!hasQrCode || allPaid || playedQrAudioRef.current === paymentGuid) return;
+
+    playedQrAudioRef.current = paymentGuid;
+    playSound(paymentQrVoice);
+  }, [paymentGuid, qrImage, qrLink, allPaid]);
+
+  const handleBack = () => {
+    stopSounds();
+    onBack();
+  };
 
   return (
     <Card
@@ -55,44 +71,25 @@ function PaymentWorkspace({
         </Text>
         {amount != null && (
           <Text strong>
-            К оплате: {new Intl.NumberFormat("ru-RU").format(amount)}{" "}
-            {currency}
+            К оплате: {new Intl.NumberFormat("ru-RU").format(amount)} {currency}
           </Text>
         )}
         {allPaid ? (
-          <Alert
-            showIcon
-            type="success"
-            message="Оплата получена. Все заказы оплачены."
-            style={{ width: "100%", textAlign: "left" }}
-          />
+          <Alert showIcon type="success" message="Оплата получена. Все заказы оплачены." style={fullWidth} />
         ) : (
           <Alert
             showIcon
             type="warning"
             message="Есть неоплаченные заказы, оплатите, пожалуйста."
-            description={
-              isLoading
-                ? "Проверяем статус оплаты..."
-                : "Ожидаем подтверждение оплаты."
-            }
-            style={{ width: "100%", textAlign: "left" }}
+            description={isLoading ? "Проверяем статус оплаты..." : "Ожидаем подтверждение оплаты."}
+            style={fullWidth}
           />
         )}
         {error && (
-          <Alert
-            showIcon
-            type="error"
-            message="Не удалось обновить статус оплаты"
-            style={{ width: "100%", textAlign: "left" }}
-          />
+          <Alert showIcon type="error" message="Не удалось обновить статус оплаты" style={fullWidth} />
         )}
         {!allPaid && qrImage ? (
-          <img
-            src={qrImage}
-            alt="QR-код для оплаты"
-            style={{ width: 240, height: 240 }}
-          />
+          <img src={qrImage} alt="QR-код для оплаты" style={{ width: 240, height: 240 }} />
         ) : !allPaid && qrLink ? (
           <QRCode value={qrLink} size={240} />
         ) : !allPaid ? (
@@ -101,10 +98,10 @@ function PaymentWorkspace({
             type="info"
             message="QR-код оплаты пока недоступен"
             description="Отсканируйте QR-код клиента ещё раз, чтобы запросить оплату."
-            style={{ width: "100%", textAlign: "left" }}
+            style={fullWidth}
           />
         ) : null}
-        <Button onClick={onBack}>Вернуться к заказам</Button>
+        {/* <Button onClick={handleBack}>Вернуться к заказам</Button> */}
       </Space>
     </Card>
   );

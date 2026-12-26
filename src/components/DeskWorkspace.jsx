@@ -7,17 +7,25 @@ import {
   useScanClientQrMutation,
 } from "../store/api/ordersApi";
 import { useSerialScanner } from "../hooks/useSerialScanner";
+import { playSound, stopSounds } from "../utils/audioPlayer";
 import ScannerControlCard from "./ScannerControlCard";
 
 const { Text } = Typography;
 
 const READY_STATUS = 29;
+// Один и тот же токен от сканера и из заявки за это время обрабатываем один раз
+const DUPLICATE_WINDOW_MS = 3000;
 
 const AUDIO_FILES = {
-  found: "/1.mpeg",
   ready: "/2.mpeg",
   notFound: "/3.mpeg",
 };
+
+// На кассе важен последний результат, поэтому прошлый голос обрываем
+function playVoice(type) {
+  stopSounds();
+  playSound(AUDIO_FILES[type]);
+}
 
 function DeskWorkspace() {
   const {
@@ -48,27 +56,14 @@ function DeskWorkspace() {
   const lastScan = scanHistory?.[0];
   const deskToken = deskRequestsData?.result?.qr_token;
   const processedScanIdRef = useRef(null);
-  const audioRef = useRef({});
+  const requestIdRef = useRef(0);
+  const lastAutoRef = useRef({ token: "", time: 0 });
 
   useEffect(() => {
-    Object.entries(AUDIO_FILES).forEach(([key, src]) => {
-      const audio = new Audio(src);
-      audio.preload = "auto";
-      audioRef.current[key] = audio;
-    });
-
     return () => {
-      Object.values(audioRef.current).forEach((audio) => audio.pause());
+      requestIdRef.current += 1;
+      stopSounds();
     };
-  }, []);
-
-  const playVoice = useCallback((type) => {
-    const audio = audioRef.current[type];
-    if (!audio) return;
-
-    audio.pause();
-    audio.currentTime = 0;
-    audio.play()?.catch((e) => console.warn("Не удалось воспроизвести аудио:", e));
   }, []);
 
   // Общая обработка токена: сканер, заявка клиента, ручной ввод
@@ -77,34 +72,54 @@ function DeskWorkspace() {
       const scannedToken = String(value || "").trim();
       if (!scannedToken) return;
 
+      const requestId = ++requestIdRef.current;
+      stopSounds();
       setToken(scannedToken);
       setResult(null);
 
       try {
         const data = await getOrders(scannedToken).unwrap();
+        // Пока ждали ответ, пришёл другой токен или нажали сброс
+        if (requestId !== requestIdRef.current) return;
         playVoice(data?.orders?.length ? "found" : "notFound");
       } catch (e) {
         console.error("GET ORDERS ERROR:", e);
       }
     },
-    [getOrders, playVoice],
+    [getOrders],
+  );
+
+  const processAutoToken = useCallback(
+    (value) => {
+      const next = String(value || "").trim();
+      const last = lastAutoRef.current;
+      const now = Date.now();
+      if (next === last.token && now - last.time < DUPLICATE_WINDOW_MS) return;
+
+      lastAutoRef.current = { token: next, time: now };
+      processToken(next);
+    },
+    [processToken],
   );
 
   useEffect(() => {
     if (!lastScan || processedScanIdRef.current === lastScan.id) return;
     processedScanIdRef.current = lastScan.id;
-    processToken(lastScan.value);
-  }, [lastScan?.id, lastScan?.value, processToken]);
+    processAutoToken(lastScan.value);
+  }, [lastScan?.id, lastScan?.value, processAutoToken]);
 
   useEffect(() => {
-    if (deskToken) processToken(deskToken);
-  }, [deskToken, processToken]);
+    if (deskToken) processAutoToken(deskToken);
+  }, [deskToken, processAutoToken]);
 
   const handleManualSearch = () => {
     if (!isFetching) processToken(manualToken);
   };
 
   const handleReset = () => {
+    requestIdRef.current += 1;
+    lastAutoRef.current = { token: "", time: 0 };
+    stopSounds();
     setToken("");
     setManualToken("");
     setResult(null);
@@ -126,8 +141,12 @@ function DeskWorkspace() {
   const handleIssue = async () => {
     if (!token || isIssuing) return;
 
+    const requestId = requestIdRef.current;
+
     try {
       const res = await issueByToken(token).unwrap();
+      // Уже открыт другой клиент: старый результат не показываем
+      if (requestId !== requestIdRef.current) return;
 
       if (!res?.success) {
         setResult({
@@ -141,6 +160,7 @@ function DeskWorkspace() {
       playVoice("ready");
     } catch (e) {
       console.error("ISSUE ERROR:", e);
+      if (requestId !== requestIdRef.current) return;
       setResult({
         type: "error",
         text: `${e?.data?.message || e?.error || "Ошибка выдачи заказа"}. Сгенерируйте новый токен.`,
@@ -163,10 +183,10 @@ function DeskWorkspace() {
         isConnected={isConnected}
         isConnecting={isConnecting}
         errorText={errorText}
-        setBaudRate={setBaudRate}
-        connectScanner={connectScanner}
-        disconnectScanner={disconnectScanner}
-        clearLog={clearLog}
+        onBaudRateChange={setBaudRate}
+        onConnect={connectScanner}
+        onDisconnect={disconnectScanner}
+        onClear={clearLog}
       />
 
       <Popconfirm
@@ -234,10 +254,7 @@ function DeskWorkspace() {
               locale={{ emptyText: "Заказы не найдены" }}
               renderItem={(item) => (
                 <List.Item>
-                  <Space
-                    align="start"
-                    style={{ width: "100%", justifyContent: "space-between" }}
-                  >
+                  <Space align="start" style={{ width: "100%", justifyContent: "space-between" }}>
                     <Space direction="vertical" size={2}>
                       <Text strong>{item.tracking_number}</Text>
                       <Text type="secondary">
